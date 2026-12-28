@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail } from "../utils.js";
 
 export const definition = {
   name: "aggregate_records",
   title: "Aggregate records",
+  annotations: { readOnlyHint: true },
   description:
     "Run aggregate queries (COUNT, AVG, MIN, MAX, SUM) on a ServiceNow table with optional grouping.",
   inputSchema: {
@@ -79,6 +80,6 @@ export async function handler(
     const resp = await client.get(`/api/now/stats/${args.table}`, params);
     return ok(resp.result);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

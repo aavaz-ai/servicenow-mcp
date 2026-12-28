@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError, truncate } from "../utils.js";
+import { ok, fail, truncate } from "../utils.js";
 
 export const definition = {
   name: "query_system_logs",
   title: "Query system logs",
+  annotations: { readOnlyHint: true },
   description:
     "Query ServiceNow system logs (syslog table) with severity, source, and time-based filters. Results ordered newest first.",
   inputSchema: {
@@ -94,6 +95,6 @@ export async function handler(
 
     return ok(results);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

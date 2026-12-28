@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail } from "../utils.js";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -73,6 +73,7 @@ export function resolveUploadBytes(args: {
 export const definition = {
   name: "manage_attachments",
   title: "Manage attachments",
+  annotations: { readOnlyHint: false },
   description:
     "Manage attachments on ServiceNow records. List, download, or upload attachments. " +
     "Upload accepts either a local file_path or inline base64 content — use content " +
@@ -251,6 +252,6 @@ export async function handler(
         return err(`Unknown attachment action: ${args.action}`);
     }
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, fail, findRefusal } from "../utils.js";
 
 export const definition = {
   name: "get_instance_health",
   title: "Instance health",
+  annotations: { readOnlyHint: true },
   description:
     "Check ServiceNow instance health: version, cluster nodes, stuck jobs, semaphores, and key stats (active incidents, P1s, changes, problems).",
   inputSchema: {
@@ -28,14 +29,23 @@ export const schema = z.object({
     .default("all"),
 });
 
+interface Outcomes {
+  answered: number;
+  failures: unknown[];
+}
+
 async function safeGet(
+  outcomes: Outcomes,
   client: ServiceNowClient,
   path: string,
   params: Record<string, string>
 ): Promise<any> {
   try {
-    return await client.get(path, params);
-  } catch {
+    const response = await client.get(path, params);
+    outcomes.answered++;
+    return response;
+  } catch (error) {
+    outcomes.failures.push(error);
     return null;
   }
 }
@@ -47,6 +57,7 @@ export async function handler(
 ) {
   try {
     const check = args.check;
+    const outcomes: Outcomes = { answered: 0, failures: [] };
     const output: Record<string, unknown> = {
       instance: config.instance,
       timestamp: new Date().toISOString(),
@@ -56,14 +67,14 @@ export async function handler(
     if (check === "all" || check === "version") {
       const version: Record<string, string> = {};
 
-      const buildResp = await safeGet(client, "/api/now/table/sys_properties", {
+      const buildResp = await safeGet(outcomes,client, "/api/now/table/sys_properties", {
         sysparm_query: "name=glide.war",
         sysparm_fields: "value",
         sysparm_limit: "1",
       });
       version.build = buildResp?.result?.[0]?.value ?? "unavailable";
 
-      const dateResp = await safeGet(client, "/api/now/table/sys_properties", {
+      const dateResp = await safeGet(outcomes,client, "/api/now/table/sys_properties", {
         sysparm_query: "name=glide.build.date",
         sysparm_fields: "value",
         sysparm_limit: "1",
@@ -72,7 +83,7 @@ export async function handler(
         version.build_date = dateResp.result[0].value;
       }
 
-      const tagResp = await safeGet(client, "/api/now/table/sys_properties", {
+      const tagResp = await safeGet(outcomes,client, "/api/now/table/sys_properties", {
         sysparm_query: "name=glide.build.tag",
         sysparm_fields: "value",
         sysparm_limit: "1",
@@ -87,6 +98,7 @@ export async function handler(
     // ── nodes ──
     if (check === "all" || check === "nodes") {
       const nodesResp = await safeGet(
+        outcomes,
         client,
         "/api/now/table/sys_cluster_state",
         {
@@ -110,7 +122,7 @@ export async function handler(
 
     // ── jobs ──
     if (check === "all" || check === "jobs") {
-      const jobsResp = await safeGet(client, "/api/now/table/sys_trigger", {
+      const jobsResp = await safeGet(outcomes,client, "/api/now/table/sys_trigger", {
         sysparm_query: "state=0^next_action<javascript:gs.minutesAgo(30)",
         sysparm_fields: "name,next_action,state,trigger_type",
         sysparm_limit: "20",
@@ -132,7 +144,7 @@ export async function handler(
 
     // ── semaphores ──
     if (check === "all" || check === "semaphores") {
-      const semResp = await safeGet(client, "/api/now/table/sys_semaphore", {
+      const semResp = await safeGet(outcomes,client, "/api/now/table/sys_semaphore", {
         sysparm_query: "state=active",
         sysparm_fields: "name,state,holder",
         sysparm_limit: "20",
@@ -157,7 +169,7 @@ export async function handler(
     if (check === "all" || check === "stats") {
       const stats: Record<string, number> = {};
 
-      const incResp = await safeGet(client, "/api/now/stats/incident", {
+      const incResp = await safeGet(outcomes,client, "/api/now/stats/incident", {
         sysparm_count: "true",
         sysparm_query: "state!=7",
       });
@@ -165,7 +177,7 @@ export async function handler(
         stats.incidents_active = parseInt(incResp.result.stats.count, 10);
       }
 
-      const p1Resp = await safeGet(client, "/api/now/stats/incident", {
+      const p1Resp = await safeGet(outcomes,client, "/api/now/stats/incident", {
         sysparm_count: "true",
         sysparm_query: "active=true^priority=1",
       });
@@ -173,7 +185,7 @@ export async function handler(
         stats.p1_open = parseInt(p1Resp.result.stats.count, 10);
       }
 
-      const chgResp = await safeGet(client, "/api/now/stats/change_request", {
+      const chgResp = await safeGet(outcomes,client, "/api/now/stats/change_request", {
         sysparm_count: "true",
         sysparm_query: "active=true",
       });
@@ -181,7 +193,7 @@ export async function handler(
         stats.changes_active = parseInt(chgResp.result.stats.count, 10);
       }
 
-      const prbResp = await safeGet(client, "/api/now/stats/problem", {
+      const prbResp = await safeGet(outcomes,client, "/api/now/stats/problem", {
         sysparm_count: "true",
         sysparm_query: "active=true",
       });
@@ -192,8 +204,14 @@ export async function handler(
       output.stats = stats;
     }
 
+    // Not one request got through: report that instead of "unavailable" data.
+    if (outcomes.answered === 0) {
+      const refusal = findRefusal(outcomes.failures);
+      if (refusal) throw refusal;
+    }
+
     return ok(output);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

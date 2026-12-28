@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError, buildTableParams } from "../utils.js";
+import { ok, fail, buildTableParams } from "../utils.js";
 
 export const definition = {
   name: "query_records",
   title: "Query records",
+  annotations: { readOnlyHint: true },
   description:
     "Query any ServiceNow table. Returns records matching the encoded query with support for field selection, pagination, sorting, and display values.",
   inputSchema: {
@@ -77,6 +78,6 @@ export async function handler(
       results,
     });
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

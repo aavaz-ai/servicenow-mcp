@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail, statusOf } from "../utils.js";
 
 export const definition = {
   name: "run_atf_tests",
   title: "Run ATF tests",
+  annotations: { readOnlyHint: false },
   description:
     "Automated Test Framework — list, run, and get results for ATF tests and test suites.",
   inputSchema: {
@@ -171,7 +172,8 @@ export async function handler(
               );
             } catch (e) {
               return err(
-                "All ATF execution methods failed. Ensure ATF plugin is active and user has atf_admin role."
+                "All ATF execution methods failed. Ensure ATF plugin is active and user has atf_admin role.",
+                statusOf(e)
               );
             }
           }
@@ -213,9 +215,10 @@ export async function handler(
             runResp = await client.post(
               `/api/now/atf/suite/${args.suite_sys_id}/run`
             );
-          } catch {
+          } catch (e) {
             return err(
-              "Suite execution failed. Ensure ATF plugin is active and user has atf_admin role."
+              "Suite execution failed. Ensure ATF plugin is active and user has atf_admin role.",
+              statusOf(e)
             );
           }
         }
@@ -337,7 +340,7 @@ export async function handler(
         return err(`Unknown ATF action: ${args.action}`);
     }
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }
 

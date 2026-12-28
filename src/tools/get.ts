@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, fail } from "../utils.js";
 
 export const definition = {
   name: "get_record",
   title: "Get record",
+  annotations: { readOnlyHint: true },
   description:
     "Get a single ServiceNow record by sys_id. Returns all fields or a specified subset.",
   inputSchema: {
@@ -55,6 +56,6 @@ export async function handler(
     );
     return ok(resp.result);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

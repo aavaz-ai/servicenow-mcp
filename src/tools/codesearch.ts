@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError, truncate } from "../utils.js";
+import { ok, fail, truncate, findRefusal } from "../utils.js";
 
 export const definition = {
   name: "search_code",
   title: "Search code",
+  annotations: { readOnlyHint: true },
   description:
     "Search across ServiceNow code artifacts — business rules, script includes, UI scripts, client scripts, and scripted REST operations. Returns matching records with code snippets.",
   inputSchema: {
@@ -69,6 +70,7 @@ export async function handler(
         : args.limit;
 
     let allResults: Array<Record<string, unknown>> = [];
+    const failures: unknown[] = [];
 
     for (const target of targets) {
       try {
@@ -90,9 +92,16 @@ export async function handler(
               : "",
           });
         }
-      } catch {
+      } catch (error) {
         // Skip tables that fail (ACL issues, etc.)
+        failures.push(error);
       }
+    }
+
+    // Nothing could be searched: that is a failed call, not "no matches".
+    if (failures.length === targets.length) {
+      const refusal = findRefusal(failures);
+      if (refusal) throw refusal;
     }
 
     // Trim to requested limit
@@ -100,6 +109,6 @@ export async function handler(
 
     return ok(allResults);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

@@ -13,13 +13,49 @@ export function ok(data: unknown): { content: Array<{ type: "text"; text: string
 }
 
 /**
- * Format an error tool result as MCP text content.
+ * Format an error tool result as MCP text content. When ServiceNow answered
+ * with an HTTP status it is returned as structured data, so callers can tell a
+ * rate limit or outage from a rejected login without reading the message.
  */
-export function err(message: string): {
+export function err(
+  message: string,
+  status?: number
+): {
   content: Array<{ type: "text"; text: string }>;
   isError: true;
+  structuredContent?: { status: number };
 } {
-  return { content: [{ type: "text", text: `ERROR: ${message}` }], isError: true };
+  const content = [{ type: "text" as const, text: `ERROR: ${message}` }];
+  if (status === undefined) return { content, isError: true };
+  content.push({ type: "text", text: JSON.stringify({ status }) });
+  return { content, isError: true, structuredContent: { status } };
+}
+
+/** The HTTP status carried by a client error, if ServiceNow answered. */
+export function statusOf(error: unknown): number | undefined {
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "number" && status >= 400 && status <= 599
+    ? status
+    : undefined;
+}
+
+/** The error result for a caught error. */
+export function fail(error: unknown) {
+  return err(formatError(error), statusOf(error));
+}
+
+/**
+ * Refusals and outages that must not be reported as an empty or partial
+ * success when nothing at all got through.
+ */
+export function findRefusal(errors: unknown[]): unknown {
+  return errors.find((error) => {
+    const status = statusOf(error);
+    return (
+      status !== undefined &&
+      (status === 401 || status === 403 || status === 429 || status >= 500)
+    );
+  });
 }
 
 /**

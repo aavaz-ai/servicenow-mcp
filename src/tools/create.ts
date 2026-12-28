@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError, buildWriteParams } from "../utils.js";
+import { ok, fail, buildWriteParams } from "../utils.js";
 
 export const definition = {
   name: "create_record",
   title: "Create record",
+  annotations: { readOnlyHint: false },
   description:
     "Create a new record on any ServiceNow table. Pass field values as a JSON object. " +
     "By default values must be STORED values (choice codes, sys_ids) — ServiceNow " +
@@ -87,6 +88,6 @@ export async function handler(
       result,
     });
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }
