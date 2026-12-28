@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail, findRefusal } from "../utils.js";
 
 export const definition = {
   name: "traverse_cmdb_relationships",
   title: "Traverse CMDB relationships",
+  annotations: { readOnlyHint: true },
   description:
     "Traverse CMDB CI relationships (graph walk). Supports upstream, downstream, or both directions with configurable depth. Use for impact analysis and dependency mapping.",
   inputSchema: {
@@ -171,7 +172,9 @@ export async function handler(
           sysparm_display_value: "all",
           sysparm_limit: "100",
         });
-      } catch {
+      } catch (error) {
+        // Without the first level there is no answer to return.
+        if (currentDepth === 1 && findRefusal([error])) throw error;
         return;
       }
 
@@ -239,6 +242,6 @@ export async function handler(
       meta: { depth: maxDepth, direction, total: allRels.length },
     });
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

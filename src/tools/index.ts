@@ -30,6 +30,7 @@ export interface ToolModule {
     title?: string;
     description: string;
     inputSchema: Record<string, unknown>;
+    annotations: { readOnlyHint: boolean };
   };
   schema: import("zod").ZodType;
   handler: (
@@ -39,6 +40,7 @@ export interface ToolModule {
   ) => Promise<{
     content: Array<{ type: string; text: string }>;
     isError?: boolean;
+    structuredContent?: { status: number };
   }>;
 }
 

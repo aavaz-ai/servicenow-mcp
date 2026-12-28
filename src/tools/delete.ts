@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail } from "../utils.js";
 
 export const definition = {
   name: "delete_record",
   title: "Delete record",
+  annotations: { readOnlyHint: false },
   description:
     "Delete a ServiceNow record by sys_id. Requires the confirm flag set to true as a safety measure.",
   inputSchema: {
@@ -60,6 +61,6 @@ export async function handler(
 
     return err(`Delete failed with HTTP ${resp.status}`);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

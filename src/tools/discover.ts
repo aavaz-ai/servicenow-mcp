@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail, findRefusal } from "../utils.js";
 
 export const definition = {
   name: "discover_tables",
   title: "Discover tables",
+  annotations: { readOnlyHint: true },
   description:
     "Discover tables, applications, and plugins installed on the ServiceNow instance.",
   inputSchema: {
@@ -75,6 +76,7 @@ export async function handler(
 
       case "apps": {
         let allApps: Array<Record<string, unknown>> = [];
+        const failures: unknown[] = [];
 
         // Scoped apps (sys_app)
         const appQuery: string[] = [];
@@ -90,8 +92,9 @@ export async function handler(
           for (const r of appResp.result || []) {
             allApps.push({ ...r, source: "scoped" });
           }
-        } catch {
+        } catch (error) {
           // sys_app may require elevated role
+          failures.push(error);
         }
 
         // Store apps (sys_store_app)
@@ -110,8 +113,15 @@ export async function handler(
           for (const r of storeResp.result || []) {
             allApps.push({ ...r, source: "store" });
           }
-        } catch {
+        } catch (error) {
           // May not be accessible
+          failures.push(error);
+        }
+
+        // Neither app table answered: a failed call, not "no apps".
+        if (failures.length === 2) {
+          const refusal = findRefusal(failures);
+          if (refusal) throw refusal;
         }
 
         allApps = allApps.slice(0, args.limit);
@@ -145,6 +155,6 @@ export async function handler(
         return err(`Unknown discover type: ${args.type}`);
     }
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

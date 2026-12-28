@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, fail } from "../utils.js";
 
 export const definition = {
   name: "get_table_schema",
   title: "Get table schema",
+  annotations: { readOnlyHint: true },
   description:
     "Get the schema (field definitions) for a ServiceNow table. Returns field names, types, max lengths, mandatory flags, and reference targets.",
   inputSchema: {
@@ -66,6 +67,6 @@ export async function handler(
 
     return ok(fields);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

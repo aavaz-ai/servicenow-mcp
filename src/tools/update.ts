@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError, buildWriteParams } from "../utils.js";
+import { ok, fail, buildWriteParams } from "../utils.js";
 
 export const definition = {
   name: "update_record",
   title: "Update record",
+  annotations: { readOnlyHint: false },
   description:
     "Update an existing ServiceNow record. Pass the sys_id and field values to change. " +
     "By default values must be STORED values (choice codes, sys_ids) — ServiceNow " +
@@ -85,6 +86,6 @@ export async function handler(
     );
     return ok(resp.result);
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }

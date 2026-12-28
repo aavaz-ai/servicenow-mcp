@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ServiceNowClient } from "../client.js";
 import { ServiceNowConfig } from "../config.js";
-import { ok, err, formatError } from "../utils.js";
+import { ok, err, fail, formatError, findRefusal, statusOf } from "../utils.js";
 
 export const definition = {
   name: "batch_operation",
   title: "Batch update or delete",
+  annotations: { readOnlyHint: false },
   description:
     "Bulk update or delete records matching a query. Runs in dry-run mode by default — set confirm to true to execute. Safety cap at 10,000 records.",
   inputSchema: {
@@ -98,6 +99,7 @@ export async function handler(
     // Step 3: Execute
     let processed = 0;
     let failed = 0;
+    const failures: unknown[] = [];
 
     for (const record of results) {
       const sysId = record.sys_id;
@@ -118,9 +120,19 @@ export async function handler(
             failed++;
           }
         }
-      } catch {
+      } catch (error) {
         failed++;
+        failures.push(error);
       }
+    }
+
+    // Every record was refused: the batch did nothing, so it is not a success.
+    const refusal = processed === 0 ? findRefusal(failures) : undefined;
+    if (refusal) {
+      return err(
+        `No records were changed (${failed} of ${matched} failed): ${formatError(refusal)}`,
+        statusOf(refusal)
+      );
     }
 
     return ok({
@@ -131,6 +143,6 @@ export async function handler(
       failed,
     });
   } catch (error) {
-    return err(formatError(error));
+    return fail(error);
   }
 }
